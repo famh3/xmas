@@ -51,6 +51,13 @@ A recording named intro.mp3, 2007.mp3, last.mp3 or finale.mp3 replaces the writt
 const STORY = {
 ready:  'When you\'re ready, touch the light',
 intro:  'Mom... reach out and touch the light.',
+next:   'Hold for the next Christmas',
+lastNext: 'Hold to finish our tree',
+ask:    'Want to go back to a Christmas?',
+yes:    'Look back',
+no:     'All done',
+pick:   'Hold a ball to go back to that Christmas',
+back:   'Back to our tree',
 hint:   'Go ahead, Mom. Touch it.',
 years: {
 2007: 'Our first Christmas together. We didn\'t know it yet, but this was the start of everything.',
@@ -62,7 +69,7 @@ last:   'Our tree is almost ready. It\'s only missing one thing... the star.',
 finale: 'Merry Christmas, Mom'
 };
 const HOLD = 9;          // shortest time a year stays up, in seconds
-const HINT = 10, AUTO = 30;
+const HINT = 10;
 const LAST = STORY.end + 1;
 const $ = id => document.getElementById(id);
 const rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -180,12 +187,12 @@ fragmentShader: `uniform float uT,uWave,uDark; uniform vec3 uTint; varying vec2 
 }
 const ADD = { blending: THREE.AdditiveBlending };
 const STAR = `float sdStar5(vec2 p,float r,float rf){const vec2 k1=vec2(.809016994,-.587785252);const vec2 k2=vec2(-.809016994,-.587785252);p.x=abs(p.x);p-=2.*max(dot(k1,p),0.)*k1;p-=2.*max(dot(k2,p),0.)*k2;p.x=abs(p.x);p.y-=r;vec2 ba=rf*vec2(.587785252,.809016994)-vec2(0.,1.);float h=clamp(dot(p,ba)/dot(ba,ba),0.,r);return length(p-ba*h)*sign(p.y*ba.x-p.x*ba.y);}`;
-const uOpen = { value: 1 }, uStar = { value: 0 }, uSP = { value: new THREE.Vector3(0, 1.66, -2) };
+const uOpen = { value: 1 }, uStar = { value: 0 }, uShade = { value: 1 }, uSP = { value: new THREE.Vector3(0, 1.66, -2) };
 const DARKV = 'varying vec2 vUv; varying vec3 vP,vC; void main(){ vUv=uv; vP=position; vC=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
-const dark = shader(new THREE.SphereGeometry(15, 48, 32), `${STAR} uniform float uOpen,uStar; uniform vec3 uSP; varying vec3 vC; void main(){ vec3 d=normalize(vP); float on=step(.001,uStar), sd=9.; vec3 rd=vP-vC; if(rd.z<-.01){ vec2 q=(vC+rd*((uSP.z-vC.z)/rd.z)).xy-uSP.xy; sd=sdStar5(q,uStar,.47)-uStar*.07; } float hole=mix(1.,smoothstep(0.,.004+uStar*.012,sd),on), rays=on*exp(-max(sd,0.)*(9./(.6+uStar)))*.75*hole+on*exp(-abs(sd)*(110./(.6+uStar))); float a=acos(clamp(-d.z,-1.,1.))/3.14159+.16*fb(d*3.5+vec3(0.,0.,uT*.12));
+const dark = shader(new THREE.SphereGeometry(15, 48, 32), `${STAR} uniform float uOpen,uStar,uShade; uniform vec3 uSP; varying vec3 vC; void main(){ vec3 d=normalize(vP); float on=step(.001,uStar), sd=9.; vec3 rd=vP-vC; if(rd.z<-.01){ vec2 q=(vC+rd*((uSP.z-vC.z)/rd.z)).xy-uSP.xy; sd=sdStar5(q,uStar,.47)-uStar*.07; } float hole=mix(1.,smoothstep(0.,.004+uStar*.012,sd),on), rays=on*exp(-max(sd,0.)*(9./(.6+uStar)))*.75*hole+on*exp(-abs(sd)*(110./(.6+uStar))); float a=acos(clamp(-d.z,-1.,1.))/3.14159+.16*fb(d*3.5+vec3(0.,0.,uT*.12));
 float o=uOpen*1.42-.16, m=smoothstep(o-.02,o+.09,a), rim=exp(-pow((a-o-.03)/.02,2.))*.35;
 float hz=exp(-pow((d.y+.08)*3.2,2.))*(.35+.65*fb(d*1.6+uT*.02))*.02; vec3 c=uTint*hz; m*=hole; rim*=hole;
-gl_FragColor=vec4(mix(c,mix(uTint,vec3(1.,.95,.88),.6),rim*.9)+mix(uTint,vec3(1.,.94,.84),.6)*min(rays,1.),max(max(m,rim*.85),min(1.,rays)*on));\n#include <colorspace_fragment>\ngl_FragColor.rgb+=dith(); }`, { uOpen, uStar, uSP }, { vert: DARKV, mat: { side: THREE.BackSide } });
+gl_FragColor=vec4(mix(c,mix(uTint,vec3(1.,.95,.88),.6),rim*.9)+mix(uTint,vec3(1.,.94,.84),.6)*min(rays,1.),max(max(m,rim*.85),min(1.,rays)*on));\n#include <colorspace_fragment>\ngl_FragColor.rgb+=dith(); gl_FragColor.a*=uShade; }`, { uOpen, uStar, uShade, uSP }, { vert: DARKV, mat: { side: THREE.BackSide } });
 dark.renderOrder = -10; dark.visible = false; stage.add(dark);
 const floor = shader(new THREE.PlaneGeometry(14, 14), `void main(){ float r=length(vP.xy), aw=fwidth(r); float pool=exp(-r*r*1.1)*.13; float line=(1.-smoothstep(aw*.7,aw*1.9,abs(r-.55)))*.35;
 float w=r-uWave; float wave=exp(-w*w*(w>0.?90.:5.))*.5*exp(-uWave*.45); gl_FragColor=vec4(mix(uTint,vec3(1.),line+wave*.3),(pool+line+wave)*uDark); gl_FragColor.rgb+=dith()*2.; }`, {}, { mat: ADD });
@@ -239,11 +246,11 @@ return Promise.all(ps);
 }
 const light = (to, d = 1) => { const a = year3d.lit; return tween(d, k => year3d.lit = lerp(a, to, k), io); };
 const uNear = { value: 0 };
-function lightPoint(size) {
-return shader(new THREE.PlaneGeometry(size, size), `uniform float uNear; void main(){ vec2 p=(vUv-.5)*2.; float d=length(p), an=atan(p.y,p.x); vec2 q=p/max(d,1e-4); float t=uT*.35;
+function lightPoint(size, uHold = { value: 0 }) {
+return shader(new THREE.PlaneGeometry(size, size), `uniform float uNear,uHold; void main(){ vec2 p=(vUv-.5)*2.; float d=length(p), an=atan(p.y,p.x); vec2 q=p/max(d,1e-4); float t=uT*.35;
 float w=fb(vec3(q*1.7,t)+vec3(0.,0.,d*1.2)); float w2=fb(vec3(q*4.5,t*1.7+7.)); float core=exp(-d*d*3200.)*.9+exp(-d*46.)*.75+exp(-d*19.)*.22; float glow=exp(-d*7.5)*(.2+.42*w); float wisps=pow(w2,3.)*exp(-d*4.6)*1.5;
 float fl=exp(-abs(p.y)*170.)*exp(-abs(p.x)*6.5)*.5+exp(-abs(p.x)*170.)*exp(-abs(p.y)*9.)*.28; float a=(core+(glow+wisps+fl)*(1.+uNear*.9)*(.92+.08*sin(uT*2.3)))*smoothstep(1.,.45,d);
-vec3 c=mix(uTint,vec3(1.),clamp(core*1.1+fl*.5,0.,1.)); vec3 v=max(vec3(0.),c*a+dith()*smoothstep(1.,.4,d)*step(.002,a)); float m=min(1.,max(v.r,max(v.g,v.b))); gl_FragColor=vec4(v/max(m,.0001),m); }`, { uNear }, { mat: ADD });
+vec3 c=mix(uTint,vec3(1.),clamp(core*1.1+fl*.5,0.,1.)); float rg=(1.-smoothstep(.004,.012,abs(d-.16)))*step(.001,uHold); float arc=step(fract(atan(p.x,p.y)/6.28319+1.),uHold); vec3 v=max(vec3(0.),c*a+dith()*smoothstep(1.,.4,d)*step(.002,a)+rg*(arc*.95+.12)*mix(uTint,vec3(1.),.6)); float m=min(1.,max(v.r,max(v.g,v.b))); gl_FragColor=vec4(v/max(m,.0001),m); }`, { uNear, uHold }, { mat: ADD });
 }
 const spark = new THREE.Group(); spark.halo = lightPoint(.72); spark.halo.renderOrder = 4; spark.add(spark.halo); spark.visible = false; stage.add(spark);
 function textPlane(w, h) {
@@ -259,9 +266,9 @@ const lh = px * 1.22; L.forEach((l, i) => x.fillText(l, c.width / 2, c.height / 
 };
 m.show = d => tween(d, k => u.uIn.value = k); m.hide = (d = .6) => { const a = u.uA.value; return tween(d, k => u.uA.value = a * (1 - k)); }; m.clear = () => u.uA.value = 0; m.on = () => u.uA.value > .01; return m;
 }
-const caption = textPlane(1.5, .32);
+const caption = textPlane(1.5, .32), ballTag = textPlane(.2, .07); ballTag.renderOrder = 8;
 const NY = STORY.end - STORY.first + 1;
-const uOP = { value: Array.from({ length: NY }, () => new THREE.Vector4(0, 0, 0, 0)) }, uOC = { value: Array.from({ length: NY }, () => new THREE.Color(1, .8, .6)) }, uGone = { value: 0 }, uFairy = { value: 0 }, uFill = { value: 0 };
+const uSz = { value: 1 }, uOP = { value: Array.from({ length: NY }, () => new THREE.Vector4(0, 0, 0, 0)) }, uOC = { value: Array.from({ length: NY }, () => new THREE.Color(1, .8, .6)) }, uGone = { value: 0 }, uFairy = { value: 0 }, uFill = { value: 0 };
 const cone = t => .34 * Math.pow(Math.max(0, 1 - t), .92) + .004;                 // how wide the tree is at height t
 let seed = 7; const rs = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const LIT = `uniform vec4 uOP[${NY}]; uniform vec3 uOC[${NY}]; uniform float uGone,uFill,uT;
@@ -297,9 +304,9 @@ const G = new THREE.Group(), tr = new THREE.Mesh(new THREE.CylinderGeometry(.006
 }
 function dots(P, A, body, extra = {}) {
 const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(A, 3));
-const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uOP, uOC, uGone, uFill, uFairy, uT, ...extra },
-vertexShader: `${LIT} attribute vec3 aK; uniform float uH,uFairy; varying vec4 vC; void main(){ float g=clamp(uGone*1.5-aK.z*.5,0.,1.); vec3 p=position; float s; vec4 c; ${body} p+=normalize(position-vec3(0.,.4,0.))*g*g*.8; c.a*=1.-g;
-vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; float px=s*projectionMatrix[1][1]*uH*.5/max(.05,-mv.z); c.a*=min(1.,px/1.8); gl_PointSize=clamp(px,1.8,64.); vC=c; }`,
+const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uOP, uOC, uGone, uFill, uFairy, uSz, uT, ...extra },
+vertexShader: `${LIT} attribute vec3 aK; uniform float uH,uFairy,uSz; varying vec4 vC; void main(){ float g=clamp(uGone*1.5-aK.z*.5,0.,1.); vec3 p=position; float s; vec4 c; ${body} p+=normalize(position-vec3(0.,.4,0.))*g*g*.8; c.a*=1.-g;
+vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; float px=s*uSz*projectionMatrix[1][1]*uH*.5/max(.05,-mv.z); c.a*=min(1.,px/1.8); gl_PointSize=clamp(px,1.8,64.); vC=c; }`,
 fragmentShader: 'varying vec4 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=exp(-d*d*5.)*smoothstep(1.,.7,d); gl_FragColor=vec4(mix(vC.rgb,vec3(1.),exp(-d*d*26.)*.8),vC.a*a); }' })); m.frustumCulled = false; return m;
 }
 const tree = new THREE.Group(), balls = [];
@@ -315,12 +322,12 @@ function addBall(i, color) {
 const g = new THREE.Group(), p = hang(i), c = color.clone(), R = .027 * (1 - .22 * i / NY), piv = new THREE.Group();
 const ball = new THREE.Mesh(ballGeo, new THREE.MeshPhysicalMaterial({ color: c.clone().lerp(new THREE.Color('#fff'), .12), metalness: 1, roughness: .42, envMap: studio.tex, envMapIntensity: 1.0, emissive: c, emissiveIntensity: .16, clearcoat: .55, clearcoatRoughness: .12 })), cap = new THREE.Mesh(capGeo, capMat);
 ball.scale.setScalar(R); ball.position.y = -R; cap.scale.setScalar(R); cap.position.y = R * .06; const halo = shader(new THREE.PlaneGeometry(R * 9, R * 9), 'uniform vec3 uC; uniform float uB; void main(){ float d=length(vUv-.5)*2.; float a=exp(-d*4.2)*smoothstep(1.,.5,d)*uB; gl_FragColor=vec4(uC,a); }', { uC: { value: c }, uB: { value: .5 } }, { mat: ADD });
-halo.position.y = -R; piv.add(ball, cap, halo); g.add(piv); g.position.copy(p); g.halo = halo; g.piv = piv; g.scale.setScalar(.001); tree.add(g); balls.push(g);
+halo.position.y = -R; piv.add(ball, cap, halo); g.add(piv); g.position.copy(p); g.halo = halo; g.piv = piv; g.home = p.clone(); g.scale.setScalar(.001); tree.add(g); balls.push(g);
 uOC.value[i].copy(c); uOP.value[i].set(p.x, p.y - R, p.z + R, 0); const f0 = uFill.value, f1 = (i + 1) / NY;
 return tween(1.3, k => { g.scale.setScalar(Math.max(.001, 1 - Math.pow(1 - k, 4) * Math.cos(k * 7))); piv.rotation.z = Math.sin(k * 13) * .35 * (1 - k) ** 2; const fl = 1 + 3 * Math.pow(1 - k, 3); uOP.value[i].w = Math.min(1, k * 6) * .95 * fl; halo.material.uniforms.uB.value = .4 * fl; uFill.value = lerp(f0, f1, k); });
 }
 tree.body = fir(); tree.add(tree.body, fairy); tree.visible = false; stage.add(tree);
-function clearTree() { balls.forEach(b => tree.remove(b)); balls.length = 0; uOP.value.forEach(v => v.w = 0); uGone.value = 1; uFairy.value = uFill.value = 0; tree.visible = false; }
+function clearTree() { balls.forEach(b => tree.remove(b)); balls.length = 0; uOP.value.forEach(v => v.w = 0); uGone.value = 1; uFairy.value = uFill.value = 0; uSz.value = 1; tree.visible = false; }
 const inTree = p => p.multiplyScalar(tree.scale.x).applyAxisAngle(THREE.Object3D.DEFAULT_UP, tree.rotation.y).add(tree.position);
 let run = 0, jobs = [], playing = false, speed = 1;
 function tween(d, fn, e = t => t) { return new Promise((res, rej) => jobs.push({ run, t: 0, d, fn, e, res, rej })); }
@@ -336,7 +343,7 @@ const k = Math.min(1, j.t / j.d); j.fn(j.e(k)); if (k < 1) jobs.push(j); else j.
 }
 }
 const targets = new Set(), tips = [];
-function touchable(obj, r, hit) { const t = { obj, r, hit, since: uT.value }; targets.add(t); return t; }
+function touchable(obj, r, hit, hold = 0) { const t = { obj, r, hit, hold, held: 0, since: uT.value }; targets.add(t); return t; }
 const hands = [0, 1].map(i => {
 const h = renderer.xr.getHand(i), g = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i); scene.add(h, g, grip);
 const dot = new THREE.Mesh(new THREE.SphereGeometry(.012, 24, 16), new THREE.MeshBasicMaterial({ color: '#fff' })); dot.visible = false; grip.add(dot);
@@ -346,9 +353,9 @@ if (!e.data.hand || h.skin) return; h.skin = new THREE.Group(); h.skin.visible =
 try { const { XRHandMeshModel } = await import('three/addons/webxr/XRHandMeshModel.js');
 h.mesh = new XRHandMeshModel(h.skin, h, null, e.data.handedness, null, o => { o.traverse(m => { if (m.isMesh) { m.material = handMat; m.renderOrder = -5; } }); h.ready = true; }); } catch (err) { console.warn('plain hands', err.message); }
 });
-g.addEventListener('selectstart', () => {
+g.addEventListener('selectstart', e => {
 const o = g.getWorldPosition(new THREE.Vector3()), d = new THREE.Vector3(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())), v = new THREE.Vector3();
-let best = .28, pick; for (const t of targets) { t.obj.getWorldPosition(v).sub(o); const a = v.angleTo(d); if (a < best) { best = a; pick = t; } } if (pick) fire(pick);
+let best = .28, pick; for (const t of targets) { if (t.hold && e.data?.hand) continue; t.obj.getWorldPosition(v).sub(o); const a = v.angleTo(d); if (a < best) { best = a; pick = t; } } if (pick) fire(pick);
 });
 return { h, grip };
 });
@@ -372,8 +379,11 @@ FIN.forEach((k, f) => { const d = tipDots[i * 5 + f], j = on && h.joints[k]; d.v
 if (!on && renderer.xr.isPresenting && grip.visible) tips.push(grip.getWorldPosition(new THREE.Vector3()));
 });
 let near = 0; spark.getWorldPosition(vb); if (spark.visible) for (const p of tips) near = Math.max(near, 1 - clamp((p.distanceTo(vb) - .06) / .3, 0, 1)); uNear.value = lerp(uNear.value, near, .15);
+let best = null, bd = 1; for (const t of targets) if (t.hold) { t.obj.getWorldPosition(va); let d = 9; for (const p of tips) d = Math.min(d, p.distanceTo(va) / t.r); if (d >= 1) t.armed = true; else if (t.armed && d < bd) { bd = d; best = t; } }
+for (const t of [...targets]) if (t.hold) { t.held = clamp(t.held + (t === best ? show.dt : -show.dt * 2), 0, t.hold); t.obj.held = t.held / t.hold; if (t.held >= t.hold) fire(t); }
+show.hot = best?.obj;
 for (const t of [...targets]) {
-t.obj.getWorldPosition(va); const isLight = t.obj === spark, reach = va.distanceTo(head);
+if (t.hold) continue; t.obj.getWorldPosition(va); const isLight = t.obj === spark, reach = va.distanceTo(head);
 const hit = tips.some((p, i) => { const q = lastTips.length === tips.length ? lastTips[i] : p;
 const m = q.distanceTo(p); if (m > .002 && m < .35) seg.set(q, p).closestPointToPoint(va, true, vc); else vc.copy(p); if (vc.distanceTo(va) < t.r) return true;
 return isLight && p.distanceTo(va) < .26 && p.distanceTo(head) > reach * .6 && vc.copy(p).sub(head).angleTo(vb.copy(va).sub(head)) < .11; });
@@ -447,31 +457,80 @@ let done = false; s.onended = () => done = true; await until(() => done, buf.dur
 caption.say(text); await caption.show(Math.max(1.2, text.length * .045)); await wait(Math.max(1.8, text.length * .03, min)); await caption.hide();
 }
 async function sparkTouch(pos, n, from) {            // show the light and wait for her; it drifts over from the tree
-spark.position.copy(from || pos); spark.visible = true; chime(pos, n); let hit = false, hinted = false; const t = touchable(spark, .15, () => hit = true);
+spark.position.copy(from || pos); spark.visible = true; chime(pos, n); let hit = false; const t = touchable(spark, .15, () => hit = true);
 const path = from && new THREE.QuadraticBezierCurve3(from, from.clone().lerp(pos, .5).add(new THREE.Vector3(0, .12, 0)), pos);
 await Promise.race([tween(from ? 1.7 : .9, k => { if (hit) return; spark.u = from ? lerp(.35, 1, k) : Math.max(.001, k); if (path) path.getPoint(k, spark.position); }, from ? io : out), until(() => hit)]);
-await until(s => { spark.hint = clamp(s - HINT, 0, 1); if (s > HINT && !hinted) { hinted = true; chime(pos, n); if (!caption.on()) narrate('hint', STORY.hint).catch(() => {}); } return hit; }, AUTO);
+let said = 0; await until(s => { spark.hint = clamp(s - HINT, 0, 1); if (s > HINT + said * 16) { said++; chime(pos, n); if (!caption.on()) narrate('hint', STORY.hint).catch(() => {}); } return hit; });
 targets.delete(t); spark.hint = 0; await tween(.16, k => spark.u = 1 - k * .55); spark.visible = false; spark.u = 0;
 }
-async function yearShow(y, i, next) {
-const ang = [0, -12, 14, -6, 16, -14, 8][i % 7], pos = polar(ang, .47, E - .22);
-await sparkTouch(pos, i, i ? inTree(hang(i - 1)) : null);
-const pics = await next; if (pics[0]) tintTo.copy(pics[0].tint); else tintTo.setHSL(HUES[i % 6] / 360, .8, .64);
-boom(); wave(); setYear(y, 1.6).catch(() => {}); light(1, .5).catch(() => {}); await wait(.55);
+function beacon(pos, label, from) {
+const g = new THREE.Group(), hold = { value: 0 }, tag = textPlane(.44, .07); g.halo = lightPoint(.62, hold); g.halo.renderOrder = 7; g.add(g.halo, tag); tag.position.y = -.07; tag.say(label, 128, 500); g.u = .001; g.held = 0; g.holdU = hold; g.tag = tag;
+g.position.copy(from || pos); stage.add(g); lights.push(g); beacons.add(g); chime(pos, 1); let hit = false; const t = touchable(g, .1, () => hit = true, .7);
+const path = new THREE.QuadraticBezierCurve3(g.position.clone(), g.position.clone().lerp(pos, .5).add(new THREE.Vector3(0, .1, 0)), pos);
+tween(from ? 1.5 : .8, k => { g.u = from ? lerp(.4, 1, k) : Math.max(.001, k); path.getPoint(k, g.position); }, io).then(() => tag.show(.7)).catch(() => {});
+return { g, get hit() { return hit; }, end() { targets.delete(t); beacons.delete(g); if (lights.includes(g)) land(g); tag.material.uniforms.map.value.dispose(); tag.material.dispose(); tag.geometry.dispose(); } };
+}
+const beacons = new Set(), lowSpot = () => renderer.xr.isPresenting ? polar(0, .5, E - .32) : polar(0, .5, E - .3);
+async function choose(...list) { await until(() => list.some(b => b.hit)); const n = list.findIndex(b => b.hit); boomSoft(list[n].g.position); return n; }
+const boomSoft = p => { chime(p, 4); felt(NOTES[0] / 2, 0, .3, audio.out, 2); };
+function openPhotos(pics, i) {
 const style = MOVES[i % 5], gap = pics.length > 4 ? 25 : 31, marks = []; let t = 0, busy = false;
 pics.forEach((p, k) => {
-p.u = { i: k, a: (k - (pics.length - 1) / 2) * gap, y: E - .245 + (k % 2 ? .02 : -.015), near: 0, want: 0 }; stage.add(p);
+p.u = { i: k, a: (k - (pics.length - 1) / 2) * gap, y: E - .2 + (k % 2 ? .02 : -.015), near: 0, want: 0 }; stage.add(p);
 marks.push(touchable(p, .12, () => { const on = !p.u.want; pics.forEach(q => q.u.want = 0); p.u.want = +on; busy = on; chime(p.position, k + i); }));
 });
 show.live = () => { t += show.dt; const d = style === 'hero' ? 4.4 : 2.6; pics.forEach((p, k) => place(p, style, clamp((t - k * .22) / d, 0, 1), t, busy)); };
-wait(4.2).then(() => show.settled = y, () => {}); await Promise.all([narrate(String(y), STORY.years[y] ?? STORY.blank(y)), wait(pics.length ? HOLD : 4)]);
-marks.forEach(m => targets.delete(m)); show.live = null; const mid = polar(0, 1, E - .05), from = pics.map(p => p.position.clone()); air(1.3, 300, 2400, .1); light(.16, 1.2).catch(() => {});
-const st = flying(mid); st.scale.setScalar(.001);
-await tween(1.3, k => { pics.forEach((p, j) => { p.k.uGone.value = clamp(k * 1.25 - j * .08, 0, 1); p.position.lerpVectors(from[j], mid, k * k * .45); p.scale.multiplyScalar(.997); }); st.scale.setScalar(Math.max(.001, io(k))); });
+return () => { marks.forEach(m => targets.delete(m)); show.live = null; };
+}
+async function burstYear(y, pics) { if (pics[0]) tintTo.copy(pics[0].tint); else tintTo.setHSL(HUES[(y - STORY.first) % 6] / 360, .8, .64); boom(); wave(); setYear(y, 1.6).catch(() => {}); light(1, .5).catch(() => {}); await wait(.55); }
+async function gather(pics, mid) {                   // the pictures turn to light
+const from = pics.map(p => p.position.clone()); air(1.3, 300, 2400, .1);
+await tween(1.3, k => { pics.forEach((p, j) => { p.k.uGone.value = clamp(k * 1.25 - j * .08, 0, 1); p.position.lerpVectors(from[j], mid, k * k * .45); p.scale.multiplyScalar(.997); }); });
 pics.forEach(p => { stage.remove(p); p.free(); });
-const to = inTree(hang(i)), o0 = sky.material.uniforms.uOn.value, o1 = (i + 1) / NY, bend = mid.clone().lerp(to, .45).add(va.set(0, .45, 0)), curve = new THREE.QuadraticBezierCurve3(mid, bend, to); tintTo.copy(ballTint(i));
-await tween(1.5, k => { curve.getPoint(k, st.position); st.scale.setScalar(lerp(1, .5, k)); sky.material.uniforms.uOn.value = motes.material.uniforms.uOn.value = lerp(o0, o1, k); }, io);
+}
+async function drift(from, to, d = 1.2) { const g = flying(from), c = new THREE.QuadraticBezierCurve3(from.clone(), from.clone().lerp(to, .5).add(new THREE.Vector3(0, .15, 0)), to); await tween(d, k => { c.getPoint(k, g.position); g.scale.setScalar(lerp(.4, 1.1, k)); }, io); return g; }
+async function yearShow(y, i, next) {
+if (!i) await sparkTouch(polar(0, .47, E - .22), i);
+const fl = i ? await drift(inTree(hang(i - 1)), polar(0, 1, E - .12)) : null, pics = await next; if (fl) tween(.3, k => fl.scale.setScalar(Math.max(.001, 1.1 * (1 - k)))).then(() => land(fl), () => {});
+await burstYear(y, pics); const shut = openPhotos(pics, i);
+wait(4.2).then(() => show.settled = y, () => {}); await Promise.all([narrate(String(y), STORY.years[y] ?? STORY.blank(y)), wait(pics.length ? 5 : 2)]);
+const to = inTree(hang(i)), b = beacon(lowSpot(), y === STORY.end ? STORY.lastNext : STORY.next, to); await choose(b); const mid = b.g.position.clone(); b.end(); shut(); light(.16, 1.2).catch(() => {});
+const st = flying(mid); await gather(pics, mid);
+const o0 = sky.material.uniforms.uOn.value, o1 = (i + 1) / NY, curve = new THREE.QuadraticBezierCurve3(mid, mid.clone().lerp(to, .45).add(new THREE.Vector3(0, .45, 0)), to); tintTo.copy(ballTint(i));
+await tween(1.4, k => { curve.getPoint(k, st.position); st.scale.setScalar(lerp(1, .5, k)); sky.material.uniforms.uOn.value = motes.material.uniforms.uOn.value = lerp(o0, o1, k); }, io);
 land(st); chime(to, i % 6 + 2); await Promise.race([addBall(i, tintTo), wait(.8)]);
+}
+function anchor() {                                  // put things in front of wherever she is standing now
+camera.getWorldPosition(head); camera.getWorldDirection(dir); if (!renderer.xr.isPresenting) return;
+stage.position.x = head.x; stage.position.z = head.z; if (Math.hypot(dir.x, dir.z) > .4) stage.rotation.y = Math.atan2(-dir.x, -dir.z); stage.updateMatrixWorld();
+}
+const shade = (to, d = 1.2) => { const a = uShade.value; dark.visible = true; return tween(d, k => uShade.value = lerp(a, to, k), io); };
+async function smallTree(on) {
+const xr = renderer.xr.isPresenting, S = .62;
+if (on) {
+anchor(); tree.position.copy(polar(0, xr ? .58 : 1.15, E - .6)); tree.rotation.y = 0; tree.visible = true; uSz.value = .32; uGone.value = 0; uFairy.value = uFill.value = 1;
+balls.forEach((b, i) => { b.position.copy(b.home); b.scale.setScalar(1); uOP.value[i].w = .95; });
+}
+await tween(on ? 1.3 : .6, k => tree.scale.setScalar(Math.max(.001, S * (on ? k : 1 - k))), on ? out : io); if (!on) tree.visible = false;
+}
+async function lookBack() {
+await wait(renderer.xr.isPresenting ? 12 : 4); await caption.hide(.8); const du = dust.material.uniforms.uA; await tween(1, k => du.value = 1 - k); anchor(); tintTo.set('#ffc48a');
+caption.position.set(0, E + .27, -1.4); caption.say(STORY.ask); caption.show(1).catch(() => {});
+const yes = beacon(polar(-15, .47, E - .27), STORY.yes), no = beacon(polar(15, .47, E - .27), STORY.no), pickd = await choose(yes, no); yes.end(); no.end(); await caption.hide(.4);
+if (pickd === 0) {
+uOpen.value = uStar.value = 0; uShade.value = 0; await shade(.8);
+for (;;) {
+tintTo.set('#ffc48a'); await smallTree(true); caption.position.set(0, E + .24, -1.4); caption.say(STORY.pick); caption.show(1).catch(() => {});
+let n = -1; const marks = balls.map((b, i) => touchable(b, .045, () => { if (n < 0) n = i; }, .5)), stopB = beacon(polar(renderer.xr.isPresenting ? 35 : 15, .5, E - .22), STORY.no);
+await until(() => n >= 0 || stopB.hit); marks.forEach(m => targets.delete(m)); stopB.end(); caption.hide(.3).catch(() => {}); balls.forEach(b => b.held = 0); if (n < 0) { await smallTree(false); break; }
+const y = STORY.first + n, next = loadYear(y), at = inTree(balls[n].home.clone()); tintTo.copy(ballTint(n)); boomSoft(at); smallTree(false).catch(() => {}); const fl = await drift(at, polar(0, 1, E - .12)), pics = await next; land(fl);
+slots.forEach(s => { s.n = null; s.a.visible = s.b.visible = false; s.scale.setScalar(1); }); caption.position.set(0, E + .04, -1.5); await burstYear(y, pics); const shut = openPhotos(pics, n);
+await Promise.all([narrate(String(y), STORY.years[y] ?? STORY.blank(y)), wait(3)]); const b = beacon(lowSpot(), STORY.back); await choose(b); const mid = b.g.position.clone(); b.end(); shut();
+light(0, .9).catch(() => {}); slots.forEach(s => tween(.9, k => s.scale.setScalar(Math.max(.001, 1 - k)), io).catch(() => {})); await gather(pics, mid);
+}
+await shade(0); dark.visible = false;
+}
+tintTo.set('#ffc48a'); caption.position.set(0, E + .42, -1.8); caption.say(STORY.finale, 150, 500); await caption.show(2);
 }
 const show = { live: null, dt: 0, state: 'menu' };
 async function play(ending = false) {
@@ -503,13 +562,15 @@ balls.forEach((b, i) => { const q = clamp(k * 1.7 - (i % 7) * .03, 0, 1); b.posi
 dark.visible = tree.visible = false; uStar.value = 0;
 show.state = 'together'; caption.position.set(0, E + .42, -1.8); caption.say(renderer.xr.isPresenting && !show.ar ? 'Take off the headset, Mom' : STORY.finale, 150, 500); caption.show(2).catch(() => {});
 const buf = await decode('finale'); if (buf) { const s = audio.ctx.createBufferSource(); s.buffer = buf; s.connect(audio.out); s.start(); audio.voice = s; duck(.35); }
+if (buf) await wait(buf.duration); await lookBack();
 } catch (e) { if (e !== 'stopped') { console.error(e); if (mine === run) { dark.visible = false; uDark.value = 0; } } }
 }
 function fillTree() {                                // every year already hanging, for playing only the ending
 for (let i = 0; i < NY; i++) addBall(i, ballTint(i)).catch(() => {}); setYear(STORY.end, .8).catch(() => {}); light(.6, 1.5).catch(() => {}); sky.material.uniforms.uOn.value = motes.material.uniforms.uOn.value = 1;
 }
 function reset() {
-show.live = null; show.settled = 0; clearTree(); [...lights].forEach(land); uStar.value = 0; [...stage.children].filter(o => o.free).forEach(o => { stage.remove(o); o.free(); }); caption.clear();
+ballTag.clear(); show.tagN = -1;
+show.live = null; show.settled = 0; beacons.clear(); show.hot = null; uShade.value = 1; clearTree(); [...lights].forEach(land); uStar.value = 0; [...stage.children].filter(o => o.free).forEach(o => { stage.remove(o); o.free(); }); caption.clear(); ballTag.clear(); show.tagN = -1;
 spark.visible = false; spark.u = 0; spark.big = spark.hint = 0; dark.visible = false; uOpen.value = 1; uDark.value = 0; uWave.value = 99; year3d.lit = 0; tintTo.setHSL(28 / 360, .9, .62); uTint.value.copy(tintTo);
 slots.forEach(s => { s.n = null; s.a.visible = s.b.visible = false; s.scale.setScalar(1); }); sky.material.uniforms.uOn.value = motes.material.uniforms.uOn.value = dust.material.uniforms.uA.value = 0;
 for (const k of ['voice', 'file']) { try { audio[k]?.stop(); } catch {} audio[k] = null; }
@@ -535,7 +596,10 @@ uTint.value.lerp(tintTo, 1 - Math.exp(-dt * 2.2)); stage.updateMatrixWorld(); ti
 slots.forEach(s => [s.a, s.b].forEach(m => { const v = year3d.lit * (m.material.k ?? 1); m.material.envMapIntensity = v * 1.35; m.material.color.set('#fff').lerp(uTint.value, .28); }));
 keyL.color.copy(uTint.value); keyL.intensity = year3d.lit * 2.2; keyL.position.copy(year3d.position).add(va.set(Math.sin(uT.value * .6) * 1.1, -.35, .75)); year3d.rotation.y = Math.sin(uT.value * .4) * .05;
 if (spark.visible) { const p = 1 + .035 * Math.sin(uT.value * 2.2) + uNear.value * .15 + (spark.hint || 0) * .25 * (1 + Math.sin(uT.value * 5)); spark.scale.setScalar(Math.max(.001, p * spark.u * (spark.big ? 1.3 : 1))); }
-for (const g of [spark, ...lights, ...balls]) g.halo.lookAt(head); tree.body.trunk.visible = uGone.value < .12; if (tree.visible) tree.body.trunk.scale.setScalar(1 - uGone.value);
+for (const g of [spark, ...lights, ...balls]) g.halo.lookAt(head);
+for (const g of beacons) { g.scale.setScalar(Math.max(.001, g.u * (1 + .04 * Math.sin(uT.value * 2.2) + g.held * .25))); g.holdU.value = lerp(g.holdU.value, g.held || 0, .4); g.tag.lookAt(head); }
+if (tree.visible && uSz.value < 1) { const hot = balls.indexOf(show.hot); balls.forEach((b, i) => { b.hot = lerp(b.hot || 0, i === hot ? 1 : 0, .2); if (tree.scale.x > .45) b.scale.setScalar(1 + b.hot * (.35 + (b.held || 0) * .5)); });
+if (hot >= 0) { if (show.tagN !== hot) { show.tagN = hot; ballTag.say(String(STORY.first + hot), 230, 500); ballTag.show(.25).catch(() => {}); } balls[hot].getWorldPosition(va); stage.worldToLocal(va); ballTag.position.copy(va).add(vb.set(0, .055, .05)); ballTag.lookAt(head); } else if (show.tagN >= 0) { show.tagN = -1; ballTag.clear(); } } else if (show.tagN >= 0) { show.tagN = -1; ballTag.clear(); } tree.body.trunk.visible = uGone.value < .12; if (tree.visible) tree.body.trunk.scale.setScalar(1 - uGone.value);
 if (renderer.xr.isPresenting) { readHands(); uH.value = renderer.xr.getSession()?.renderState.baseLayer?.framebufferHeight || 1800; }
 if (audio.ctx && playing) {
 const L = audio.ctx.listener, p = stage.worldToLocal(head.clone()), f = dir.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -stage.rotation.y);
@@ -575,7 +639,7 @@ await renderer.xr.setSession(s); await loaded; $('menu').hidden = true; play(end
 $('vr').onclick = () => inHeadset(false);
 await Promise.race([Promise.all([400, 500].map(w => document.fonts?.load(`${w} 40px Outfit`))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
 home(); resize(); idle();
-window.app = { sane, hands, show, targets, fire, step, camera, stage, renderer, spark, set speed(v) { speed = v; }, eye: () => E };
+window.app = { beacons, balls, year3d, sane, hands, show, targets, fire, step, camera, stage, renderer, spark, set speed(v) { speed = v; }, eye: () => E };
 </script>
 </body>
 </html>
