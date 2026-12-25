@@ -25,8 +25,8 @@ p{margin:0 0 10px;color:#d6d0d1}
 #files{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 small{font-size:14px;color:var(--soft);display:block;text-align:center;margin-top:4px}
 #exit{position:fixed;top:16px;right:16px;width:44px;min-height:44px;padding:0;font-size:24px;font-weight:300;line-height:44px}
-#editor{position:fixed;inset:0;overflow:auto;background:#0b0a0c;padding:16px;z-index:5}#rows{max-width:560px;margin:14px auto}#rows label{display:flex;gap:14px;align-items:center;padding:8px 0}#rows img,#rows video{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none}#rows input{flex:1;min-width:0;font:inherit;color:inherit;background:#ffffff14;border:0;border-radius:12px;padding:14px}
 [hidden]{display:none!important}
+#menu.empty #vr,#menu.empty #look,#menu.empty #info,#menu.empty #song{display:none}
 </style>
 </head>
 <body>
@@ -37,11 +37,9 @@ small{font-size:14px;color:var(--soft);display:block;text-align:center;margin-to
 <button class="b main" id="vr">Start in the headset</button>
 <button class="b" id="look">Preview on this screen</button>
 <label class="b" id="pick">Add photos, voices and song<input type="file" id="files" multiple></label>
-<button class="b" id="edit" hidden>Edit the dates</button>
 <small id="song"></small>
-<small id="count">Pick regalo-mama.json (photos and song), and voices named 2007.mp3. They stay on this device.</small>
+<small id="count">This copy has no photos yet. The file regalo-mama.json has the photos, the video and the song. They stay on this device.</small>
 </div>
-<div id="editor" hidden><button class="b main" id="closeEdit">Done</button><div id="rows"></div></div>
 <button class="b" id="exit" hidden aria-label="Close preview">&times;</button>
 <!-- Photos and voices can be embedded here as {"2007-1.jpg":"data:image/jpeg;base64,..."} -->
 <script type="application/json" id="media">{}</script>
@@ -118,10 +116,12 @@ const db = new Promise(r => {
 try { const q = indexedDB.open('mom', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }
 catch { r(null); }
 });
+const hasPhotos = () => Object.values(photos).some(o => Object.keys(o).length);
 function showCount(bad = []) {
+const none = !hasPhotos(); $('menu').classList.toggle('empty', none); $('pick').classList.toggle('main', none); $('pick').firstChild.textContent = none ? 'Pick regalo-mama.json' : 'Add photos, voices and song';
 $('song').textContent = voices.music ? '♪ The song is loaded and will play.' : 'No song on this device yet. Tap Add photos, voices and song, and pick regalo-mama.json.'; $('song').style.color = voices.music ? '#8fe3a8' : '#ffb27a';
 const p = Object.values(photos).reduce((n, o) => n + Object.keys(o).length, 0), v = Object.keys(voices).filter(k => k !== 'music').length;
-$('edit').hidden = !p; if (p + v) $('count').textContent = `${p} photo${p === 1 ? '' : 's'} and ${v} recording${v === 1 ? '' : 's'} ready${voices.music ? ', with your song' : ''}.`; else if (voices.music) $('count').textContent = 'Your song is ready.';
+if (p + v) $('count').textContent = `${p} photo${p === 1 ? '' : 's'} and ${v} recording${v === 1 ? '' : 's'} ready${voices.music ? ', with your song' : ''}.`; else if (voices.music) $('count').textContent = 'Your song is ready.';
 if (bad.length) $('count').textContent += ` Skipped, rename or convert to JPG: ${bad.slice(0, 4).join(', ')}`;
 }
 const loaded = (async () => {
@@ -154,12 +154,6 @@ if (d) await new Promise((ok, no) => { const tx = d.transaction('f', 'readwrite'
 q.onsuccess = () => { if (pack) q.result.filter(isPhoto).forEach(k => st.delete(k)); good.forEach(([n, b]) => st.put(b, n)); st.put({ ...dates }, '__dates'); }; }).catch(() => { saved = false; });
 showCount(bad); if (!saved) $('count').textContent += ' They work for now, but this browser could not save them, so add them again if you reopen the page.'; e.target.value = '';
 });
-$('edit').onclick = () => {                          // change any date, on this device
-$('rows').replaceChildren(...Object.keys(photos).sort().flatMap(y => Object.keys(photos[y]).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(k => {
-const film = photos[y][k].type.startsWith('video'), l = document.createElement('label'), i = document.createElement(film ? 'video' : 'img'), t = document.createElement('input'); i.src = URL.createObjectURL(photos[y][k]) + (film ? '#t=10' : ''); i.alt = k; i.muted = true; i.playsInline = true; i.onload = () => URL.revokeObjectURL(i.src); t.value = dates[k] || ''; t.placeholder = '24 de diciembre de ' + y;
-t.onchange = async () => { dates[k] = t.value.trim(); try { (await db)?.transaction('f', 'readwrite').objectStore('f').put({ ...dates }, '__dates'); } catch {} }; l.append(i, t); return l; })));
-$('editor').hidden = false; };
-$('closeEdit').onclick = () => $('editor').hidden = true;
 function startAudio() {
 try { navigator.audioSession.type = 'playback'; } catch {}   // iPhones: play even with the silent switch on
 if (!audio.ctx) {
@@ -731,7 +725,7 @@ async function idle() {                              // behind the menu: the yea
 const mine = ++run; tick(0); reset(); show.state = 'menu'; dark.visible = true; uOpen.value = 0; uDark.value = 1; sky.material.uniforms.uOn.value = .5; placeIdle();
 try { light(1, 1.4).catch(() => {}); for (let y = STORY.first; mine === run; y = y >= LAST ? STORY.first : y + 1) { tintTo.setHSL(HUES[y % 6] / 360, .85, .62); if (y % 4 === 0) wave(); await setYear(y, 1.3); await wait(.9); } } catch {}
 }
-function placeIdle() { year3d.position.copy(innerWidth < innerHeight ? va.set(0, E + 1.05, -2.9) : va.set(0, E + .75, -3.4)); }
+function placeIdle() { year3d.position.copy(innerWidth < innerHeight ? va.set(0, E + 1.32, -2.9) : va.set(0, E + 1.12, -3.4)); }
 function stop() { playing = false; targets.clear(); if (audio.ctx) duck(0); $('menu').hidden = false; $('exit').hidden = $('room').hidden = true; home(); resize(); idle(); }
 const head = new THREE.Vector3(), dir = new THREE.Vector3(); let last = 0;
 renderer.setAnimationLoop(ms => { const dt = Math.min(.1, (ms - last) / 1000 || 0) * speed; last = ms; step(dt); });
@@ -775,14 +769,14 @@ if (drag && drag.m <= 8 && e.target === el) { let best = 75, pick; for (const t 
 drag = null;
 });
 function home() { camera.position.set(0, 1.6, 0); camera.rotation.set(-.04, 0, 0); stage.position.set(0, 0, 0); stage.rotation.set(0, 0, 0); E = 1.6; }
-const onScreen = async (ending, from = 0) => { startAudio(); await loaded; home(); $('menu').hidden = true; $('exit').hidden = false; play(ending, from); };
+const onScreen = async (ending, from = 0) => { startAudio(); await loaded; if (!hasPhotos()) return showCount(); home(); $('menu').hidden = true; $('exit').hidden = false; play(ending, from); };
 $('look').onclick = () => onScreen(false);
 $('exit').onclick = stop;
 const can = async m => { try { return !!await navigator.xr?.isSessionSupported(m); } catch { return false; } };
 const mode = (async () => await can('immersive-ar') ? 'immersive-ar' : await can('immersive-vr') ? 'immersive-vr' : null)();
 mode.then(m => { if (!m) { $('vr').hidden = true; $('info').textContent = 'Open this page in the Quest 3 browser to play it for real. Here you can preview it: tap the light, drag to look around.'; } });
 const inHeadset = async (ending, from = 0) => {
-startAudio(); const m = await mode;
+startAudio(); await loaded; if (!hasPhotos()) return showCount(); const m = await mode;
 try {
 const s = await navigator.xr.requestSession(m, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
 show.ar = m === 'immersive-ar'; s.addEventListener('end', () => { setTimeout(() => { stop(); home(); }, 0); });
